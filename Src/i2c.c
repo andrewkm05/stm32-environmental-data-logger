@@ -202,6 +202,65 @@ static void I2C_stop()
 }
 
 
+/**
+ * @brief	Transmits the 7-bit slave address and transfer direction
+ *
+ * @param	slave_address : 7-bit slave address
+ * @param	rw : transfer direction (0: Write, 1: Read)
+ *
+ * @return	Status of the address transmission
+ */
+static I2C_Status I2C_address(uint8_t slave_address, uint8_t rw)
+{
+	// Initialize timeout counter
+	uint32_t timeout = I2C_TIMEOUT;
+
+	// Calculate the address byte
+	uint8_t address_byte = (slave_address << 1) | rw;
+
+	// Read SR1 and write the address byte to DR
+	(void)I2C1->SR1;
+	I2C1->DR = address_byte;
+
+	// Wait until ADDR flag is set (transmission completed)
+	while(1)
+	{
+		// Check status
+		I2C_Status status = I2C_check_errors();
+
+		if(status != I2C_OK)
+		{
+			return status;
+		}
+
+		// Check ADDR flag
+		if(I2C1->SR1 & (1U<<1))
+		{
+			return I2C_OK;
+		}
+
+		// Check for Timeout
+		if(timeout == 0U)
+		{
+			return I2C_TIMEOUT_ERROR;
+		}
+
+		timeout--;
+	}
+}
+
+
+/**
+ * @brief  clears the ADDR flag using the required register sequece
+ */
+static void I2C_clear_addr(void)
+{
+	// read SR1, then read SR2
+	(void)I2C1->SR1;
+	(void)I2C1->SR2;
+}
+
+
 
 
 
