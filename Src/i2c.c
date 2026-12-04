@@ -261,6 +261,119 @@ static void I2C_clear_addr(void)
 }
 
 
+/**
+ * @brief	Waits for TxE and writes a data byte to DR
+ *
+ * @param	data Byte to be transmitted
+ *
+ * @return	Status of the operation
+ */
+static I2C_Status I2C_transmit_byte(uint8_t data)
+{
+	// Initialize timeout counter
+	uint32_t timeout = I2C_TIMEOUT;
+
+	// Polling Loop
+	while(1)
+	{
+		// Check communication errors
+		I2C_Status status = I2C_check_errors();
+
+		if(status != I2C_OK)
+		{
+			return status;
+		}
+
+
+		// Check TxE flag
+		if(I2C1->SR1 & (1U<<7))
+		{
+			// Write the data byte to DR
+			I2C1->DR = data;
+
+			return I2C_OK;
+		}
+
+		// Check for Timeout
+		if(timeout == 0U)
+		{
+			return I2C_TIMEOUT_ERROR;
+		}
+
+		timeout--;
+	}
+
+}
+
+
+/**
+ * @brief	Waits until the current data transmission is complete
+ *
+ * @return	Status of the transmission
+ */
+static I2C_Status I2C_wait_transfer_complete(void)
+{
+	// Initialize timeout counter
+	uint32_t timeout = I2C_TIMEOUT;
+
+	// Polling Loop
+	while(1)
+	{
+		// Check communication errors
+		I2C_Status status = I2C_check_errors();
+
+		if(status != I2C_OK)
+		{
+			return status;
+		}
+
+
+		// Check BTF flag
+		if(I2C1->SR1 & (1U<<2))
+		{
+			return I2C_OK;
+		}
+
+		// Check for Timeout
+		if(timeout == 0U)
+		{
+			return I2C_TIMEOUT_ERROR;
+		}
+
+		timeout--;
+	}
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
