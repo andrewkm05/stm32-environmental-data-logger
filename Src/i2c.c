@@ -307,11 +307,11 @@ static I2C_Status I2C_transmit_byte(uint8_t data)
 
 
 /**
- * @brief	Waits until the current data transmission is complete
+ * @brief	Waits until the BTF flag is set
  *
- * @return	Status of the transmission
+ * @return	Status of the operation
  */
-static I2C_Status I2C_wait_transfer_complete(void)
+static I2C_Status I2C_wait_btf(void)
 {
 	// Initialize timeout counter
 	uint32_t timeout = I2C_TIMEOUT;
@@ -346,42 +346,201 @@ static I2C_Status I2C_wait_transfer_complete(void)
 
 
 
+/**
+ * @brief	Waits for RxNE and reads a received byte from DR
+ *
+ * @param	data Pointer to the received byte
+ *
+ * @return	Status of the operation
+ */
+static I2C_Status I2C_receive_byte(uint8_t *data)
+{
+	// Initialize timeout counter
+	uint32_t timeout = I2C_TIMEOUT;
+
+	// Polling Loop
+	while(1)
+	{
+		// Check communication errors
+		I2C_Status status = I2C_check_errors();
+
+		if(status != I2C_OK)
+		{
+			return status;
+		}
+
+
+		// Check RxNE flag
+		if(I2C1->SR1 & (1U<<6))
+		{
+			*data = (uint8_t)I2C1->DR;
+
+			return I2C_OK;
+		}
+
+		// Check for Timeout
+		if(timeout == 0U)
+		{
+			return I2C_TIMEOUT_ERROR;
+		}
+
+		timeout--;
+	}
+}
 
 
 
+/**
+ * @brief	Receives a specified number of bytes and terminates the transfer
+ *
+ * @param	buffer Pointer to the receive buffer
+ * @param	length Number of bytes to receive
+ *
+ * @return	Status of the operation
+ */
+static I2C_Status I2C_receive_data(uint8_t *buffer, uint32_t length)
+{
+	if(length == 0U)
+	{
+		return I2C_INVALID_ARGUMENT;
+	}
+
+	I2C_Status status;
+
+	switch(length)
+	{
+		case 1:
+			// Single byte reception:
+
+			// Clear POS
+			I2C1->CR1 &= ~(1U<<11);
+
+			// Clear ACK
+			I2C1->CR1 &= ~(1U<<10);
+
+			// Clear ADDR flag
+			I2C_clear_addr();
+
+			// Request STOP
+			I2C_stop();
+
+			// Receive and store the byte
+			status = I2C_receive_byte(buffer);
+
+			// Check reception status
+			if(status != I2C_OK)
+			{
+				return status;
+			}
+
+			break;
 
 
 
+		case 2:
+			// Two-byte reception
+
+			// Set POS
+			I2C1->CR1 |= (1U<<11);
+
+			// Clear ACK
+			I2C1->CR1 &= ~(1U<<10);
+
+			// Clear ADDR flag
+			I2C_clear_addr();
+
+			// Wait for BTF and check status
+			status = I2C_wait_btf();
+
+			if(status != I2C_OK)
+			{
+				return status;
+			}
+
+			// Request STOP
+			I2C_stop();
+
+			// Receive and store bytes
+			buffer[0] = (uint8_t)I2C1->DR;
+			buffer[1] = (uint8_t)I2C1->DR;
+
+			break;
 
 
+		default:
+			// Multi-byte reception
+
+			// Clear POS
+			I2C1->CR1 &= ~(1U<<11);
+
+			// Set ACK
+			I2C1->CR1 |= (1U<<10);
+
+			// Clear ADDR flag
+			I2C_clear_addr();
+
+			// Read bytes except the last three
+			for(uint32_t i=0U; i<(length-3U); i++)
+			{
+				status = I2C_receive_byte(&buffer[i]);
+
+				if(status != I2C_OK)
+				{
+					return status;
+				}
+			}
+
+			// Receive the last three bytes
+
+			// Wait for BTF and check status
+			status = I2C_wait_btf();
+
+			if(status != I2C_OK)
+			{
+				return status;
+			}
+
+			// Clear ACK
+			I2C1->CR1 &= ~(1U<<10);
+
+			// Read the third-to-last byte
+			buffer[length - 3] = (uint8_t)I2C1->DR;
+
+			// Wait for BTF and check status
+			status = I2C_wait_btf();
+
+			if(status != I2C_OK)
+			{
+				return status;
+			}
+
+			// Request STOP
+			I2C_stop();
+
+			// Receive and store the remaining bytes
+			buffer[length - 2] = (uint8_t)I2C1->DR;
+			buffer[length - 1] = (uint8_t)I2C1->DR;
+
+			break;
+	}
+
+	// Wait for bus release
+	status = I2C_wait_bus_free();
+
+	if(status != I2C_OK)
+	{
+		return status;
+	}
+
+	// Clear POS
+	I2C1->CR1 &= ~(1U<<11);
+
+	// Set ACK
+	I2C1->CR1 |= (1U<<10);
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+	return I2C_OK;
+}
 
 
 
